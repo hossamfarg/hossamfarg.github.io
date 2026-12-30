@@ -2787,7 +2787,7 @@ DUAL_LDAP="\${DUAL_LDAP:-true}"
 AD_HOST="\${AD_HOST:-192.168.1.10}"
 AD_PORT="\${AD_PORT:-636}"
 AD_BASE_DN="\${AD_BASE_DN:-DC=clients,DC=local,DC=internal}"
-AD_BIND_DN="\${AD_BIND_DN:-cn=<LDAP_BIND_CN>,dc=clients,dc=local,dc=internal}"
+AD_BIND_DN="\${AD_BIND_DN:-cn=ldap-bind,dc=clients,dc=local,dc=internal}"
 # Internal (Staff) AD \u2014 NOTE: port 389 is plaintext LDAP (prefer ldaps://...:636 in SIT/prod!)
 INTERNAL_AD_URL="\${INTERNAL_AD_URL:-ldap://192.168.1.11:389}"
 INTERNAL_AD_BASE_DN="\${INTERNAL_AD_BASE_DN:-DC=staff,DC=local,DC=internal}"
