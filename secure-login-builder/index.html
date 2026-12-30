@@ -5031,7 +5031,7 @@ spec:
 ${_e}
       containers:
         - name: forgejo
-          image: ${t.forgejoImage}
+          image: codeberg.org/forgejo/forgejo:17.0.5-rootless
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: ["ALL"] }
@@ -5049,7 +5049,7 @@ ${_e}
             initialDelaySeconds: 10
             periodSeconds: 10
           volumeMounts:
-            - { name: data, mountPath: /data }
+            - { name: data, mountPath: /var/lib/gitea }
             - { name: tls, mountPath: /certs/tls, readOnly: true }
             - { name: ca, mountPath: /ca, readOnly: true }
       volumes:
