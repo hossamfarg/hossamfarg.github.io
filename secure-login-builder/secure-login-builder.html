@@ -5911,6 +5911,11 @@ spec:
   egress:
     - to: [{ podSelector: { matchLabels: { app: forgejo } } }]
       ports: [{ protocol: TCP, port: 3000 }]
+    # Cluster API server egress for helm upgrade / rollout status / get configmap in CI.
+    # In production, tighten 'to:' with ipBlock.cidr set to your Kubernetes API VIP/endpoints.
+    - ports:
+        - { protocol: TCP, port: 6443 }
+        - { protocol: TCP, port: 443 }
 `}),b.push({id:"s4-java-ad",stage:4,path:"keycloak/spi/src/main/java/com/secureiam/kc/ad/TenantAdLookupAuthenticator.java",lang:"java",title:"TenantAdLookupAuthenticator.java",summary:"3-field login SPI: RFC 4515-escaped LDAPS lookup -> separate bind -> pre-onboarded users only -> IP throttling.",content:`// =============================================================================
 // EDIT HERE / CUSTOMIZATION NOTE:
 // Default TENANT_LDAP_URL     : ${Kn}
@@ -6155,7 +6160,7 @@ gen_secret() {
   openssl rand -base64 36 | tr -d '=+/\\n' | cut -c1-32
 }`,a=n?`  read_secret POSTGRES_PASSWORD "PostgreSQL password for '${t.pgUser}'"
   read_secret KEYCLOAK_ADMIN_PASSWORD "Keycloak admin password for '${t.kcAdminUser}'"
-  read_secret FORGEJO_ADMIN_PASSWORD "Forgejo admin password for '${t.gitAdminUser}'"
+  read_secret FORGEJO_ADMIN_PASSWORD "Forgejo admin password for '${e.gitAdminUser.trim()||"FORGEJO_ADMIN_USER"}'"
   cat > "$SECRETS_ENV" <<EOF
 POSTGRES_PASSWORD=\${POSTGRES_PASSWORD}
 KEYCLOAK_ADMIN_PASSWORD=\${KEYCLOAK_ADMIN_PASSWORD}
