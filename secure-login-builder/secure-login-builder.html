@@ -4111,8 +4111,8 @@ echo "[OK] Stage 0a complete! Next run: ./deploy/helm/prepare-secrets-and-packag
 name: ${n}
 description: Secure Login Server OpenShift Lab (${n} + ${r})
 type: application
-version: 2.2.4
-appVersion: "2.2.4"
+version: 2.2.5
+appVersion: "2.2.5"
 `}),S.push({id:"s0-default-values-yaml",stage:0,path:`deploy/helm/${n}/values.yaml`,lang:"yaml",title:"values.yaml (Safe Defaults)",summary:"Default values.yaml (fixes 'helm lint' missing-file warning; keeps optional stages disabled until explicitly enabled).",content:`# Default Helm values \u2014 stages enable components incrementally via --set.
 domain: "${s}"
 portSuffix: "${a}"
@@ -4828,7 +4828,7 @@ if command -v oc >/dev/null 2>&1 && [[ -f "\${ROOT_DIR}/deploy/openshift/buildco
   oc apply -n "\${IAM_NS}" -f "\${ROOT_DIR}/deploy/openshift/buildconfigs.yaml"
   if ! oc get istag "forgejo-runner-tools:${t.runnerImageTag}" -n "\${IAM_NS}" >/dev/null 2>&1; then
     echo "[STAGE 3e] Building forgejo-runner-tools:${t.runnerImageTag} in-cluster via binary BuildConfig..."
-    oc start-build forgejo-runner-tools --from-file=Dockerfile.runner="\${ROOT_DIR}/Dockerfile.runner" --follow -n "\${IAM_NS}"
+    oc start-build forgejo-runner-tools --from-file="\${ROOT_DIR}/Dockerfile.runner" --follow -n "\${IAM_NS}"
   fi
 fi`}
 RUNNER_TOKEN="$($CLI exec -n "\${IAM_NS}" deploy/forgejo -- \${FORGEJO_CLI} actions generate-runner-token | tail -n1 | tr -d '\\r\\n')"
@@ -5869,7 +5869,7 @@ spec:
 # OpenShift Binary BuildConfigs \u2014 ZERO local docker/podman required!
 # Run inside OpenShift Web Terminal:
 #   oc start-build openldap --from-dir=./openldap --follow -n ${n}
-#   oc start-build forgejo-runner-tools --from-file=Dockerfile.runner=./Dockerfile.runner --follow -n ${n}
+#   oc start-build forgejo-runner-tools --from-file=./Dockerfile.runner --follow -n ${n}
 # =============================================================================
 apiVersion: image.openshift.io/v1
 kind: ImageStream
