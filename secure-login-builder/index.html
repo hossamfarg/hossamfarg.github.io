@@ -4111,8 +4111,8 @@ echo "[OK] Stage 0a complete! Next run: ./deploy/helm/prepare-secrets-and-packag
 name: ${n}
 description: Secure Login Server OpenShift Lab (${n} + ${r})
 type: application
-version: 2.2.0
-appVersion: "2.2.0"
+version: 2.2.1
+appVersion: "2.2.1"
 `}),S.push({id:"s0-default-values-yaml",stage:0,path:`deploy/helm/${n}/values.yaml`,lang:"yaml",title:"values.yaml (Safe Defaults)",summary:"Default values.yaml (fixes 'helm lint' missing-file warning; keeps optional stages disabled until explicitly enabled).",content:`# Default Helm values \u2014 stages enable components incrementally via --set.
 domain: "${s}"
 portSuffix: "${a}"
@@ -4369,7 +4369,7 @@ dump_diag() {
     helm list -a -n "\${IAM_NS}" || true
     $CLI get pods,pvc,is,builds -n "\${IAM_NS}" || true
     $CLI get events -n "\${IAM_NS}" --sort-by='.lastTimestamp' | tail -n 20 || true
-    for p in $($CLI get pods -n "\${IAM_NS}" --no-headers 2>/dev/null | awk '$2 !~ /^([1-9][0-9]*)\\/\\1$/ {print $1}'); do
+    for p in $($CLI get pods -n "\${IAM_NS}" --no-headers 2>/dev/null | awk '$3 != "Completed" && $3 != "Succeeded" && $2 !~ /^([1-9][0-9]*)\\/\\1$/ {print $1}'); do
       $CLI describe pod "$p" -n "\${IAM_NS}" | tail -n 30 || true
     done
   fi
@@ -4382,9 +4382,9 @@ $CLI get secret secure-iam-secrets tls-openldap -n "\${IAM_NS}" >/dev/null
 $CLI get configmap secure-iam-ca -n "\${IAM_NS}" >/dev/null
 ${h?"":`
 # Ensure ImageStreams & BuildConfigs exist and openldap image is built BEFORE deploying OpenLDAP pods
-if command -v oc >/dev/null 2>&1 && [[ -f "\${ROOT_DIR}/deploy/helm/${n}/templates/buildconfigs.yaml" ]]; then
+if command -v oc >/dev/null 2>&1 && [[ -f "\${ROOT_DIR}/deploy/openshift/buildconfigs.yaml" ]]; then
   echo "[STAGE 1a] Ensuring BuildConfigs & checking openldap:${t.openldapImageTag} image..."
-  oc apply -n "\${IAM_NS}" -f "\${ROOT_DIR}/deploy/helm/${n}/templates/buildconfigs.yaml"
+  oc apply -n "\${IAM_NS}" -f "\${ROOT_DIR}/deploy/openshift/buildconfigs.yaml"
   if ! oc get istag "openldap:${t.openldapImageTag}" -n "\${IAM_NS}" >/dev/null 2>&1; then
     echo "[STAGE 1a] Building openldap:${t.openldapImageTag} in-cluster via binary BuildConfig..."
     oc start-build openldap --from-dir="\${ROOT_DIR}/openldap" --follow -n "\${IAM_NS}"
@@ -5842,7 +5842,7 @@ spec:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ${n} } }
           podSelector: { matchLabels: { app: kong } }
       ports: [{ protocol: TCP, port: 8443 }]
-`}),h||S.push({id:"s1-buildconfigs",stage:1,path:`deploy/helm/${n}/templates/buildconfigs.yaml`,lang:"yaml",title:"buildconfigs.yaml (In-Cluster Builds)",summary:"OpenShift ImageStreams + binary BuildConfigs so openldap and forgejo-runner build inside the cluster (zero local docker/podman).",content:`# =============================================================================
+`}),h||S.push({id:"s1-buildconfigs",stage:1,path:"deploy/openshift/buildconfigs.yaml",lang:"yaml",title:"buildconfigs.yaml (In-Cluster Builds)",summary:"Kept outside Helm templates/ so oc apply owns ImageStreams/BuildConfigs with zero Helm ownership conflict.",content:`# =============================================================================
 # OpenShift Binary BuildConfigs \u2014 ZERO local docker/podman required!
 # Run inside OpenShift Web Terminal:
 #   oc start-build openldap --from-dir=./openldap --follow -n ${n}
