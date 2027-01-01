@@ -4111,8 +4111,8 @@ echo "[OK] Stage 0a complete! Next run: ./deploy/helm/prepare-secrets-and-packag
 name: ${n}
 description: Secure Login Server OpenShift Lab (${n} + ${r})
 type: application
-version: 2.2.5
-appVersion: "2.2.5"
+version: 2.2.6
+appVersion: "2.2.6"
 `}),S.push({id:"s0-default-values-yaml",stage:0,path:`deploy/helm/${n}/values.yaml`,lang:"yaml",title:"values.yaml (Safe Defaults)",summary:"Default values.yaml (fixes 'helm lint' missing-file warning; keeps optional stages disabled until explicitly enabled).",content:`# Default Helm values \u2014 stages enable components incrementally via --set.
 domain: "${s}"
 portSuffix: "${a}"
@@ -5734,6 +5734,23 @@ spec:
     - ports:
         - { protocol: TCP, port: 6443 }
         - { protocol: TCP, port: 443 }
+---
+# Allow OpenShift binary BuildConfig pods (labelled openshift.io/build.name) to
+# report status to the API server (443/6443), pull base images/tools (443), and
+# push built images to the internal OpenShift registry (5000).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-openshift-builds, namespace: ${n} }
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: openshift.io/build.name, operator: Exists }
+  policyTypes: [Egress]
+  egress:
+    - ports:
+        - { protocol: TCP, port: 443 }
+        - { protocol: TCP, port: 6443 }
+        - { protocol: TCP, port: 5000 }
 `}),S.push({id:"s4-java-ad",stage:4,path:"keycloak/spi/src/main/java/com/secureiam/kc/ad/TenantAdLookupAuthenticator.java",lang:"java",title:"TenantAdLookupAuthenticator.java",summary:"3-field login SPI: RFC 4515-escaped LDAPS lookup -> separate bind -> pre-onboarded users only -> IP throttling.",content:`// =============================================================================
 // EDIT HERE / CUSTOMIZATION NOTE:
 // Default TENANT_LDAP_URL     : ${qn}
