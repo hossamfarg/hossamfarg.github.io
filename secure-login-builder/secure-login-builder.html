@@ -6661,8 +6661,8 @@ echo "[OK] Stage 0a complete! Next run: ./deploy/helm/prepare-secrets-and-packag
 name: ${n}
 description: Secure Login Server OpenShift Lab (${n} + ${r})
 type: application
-version: 2.3.0
-appVersion: "2.3.0"
+version: 2.3.1
+appVersion: "2.3.1"
 `}),D.push({id:"s0-default-values-yaml",stage:0,path:`deploy/helm/${n}/values.yaml`,lang:"yaml",title:"values.yaml (Safe Defaults)",summary:"Default values.yaml (fixes 'helm lint' missing-file warning; keeps optional stages disabled until explicitly enabled).",content:`# Default Helm values \u2014 stages enable components incrementally via --set.
 domain: "${s}"
 portSuffix: "${a}"
@@ -7493,9 +7493,93 @@ ${Ee}
         - { name: ca, configMap: { name: secure-iam-ca } }
 {{- end }}
 `}),D.push({id:"s4-kong-yaml",stage:4,path:`deploy/helm/${n}/templates/kong.yaml`,lang:"yaml",title:"kong.yaml",summary:"DB-less Kong Gateway Deployment & Service (:8443) serving public/internal routes with TLS.",content:`# =============================================================================
-# Stage 4 \u2014 Kong Gateway (DB-less, TLS :8443)
+# Stage 4 \u2014 Kong Gateway (DB-less, TLS :8443 + mTLS evict :8444)
 # =============================================================================
 {{- if (.Values.kong).enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kong-internal-evict-conf
+  namespace: ${n}
+data:
+  internal-evict.conf: |
+    # Included via KONG_NGINX_HTTP_INCLUDE.
+    # Defines shared dicts + internal-only mTLS eviction listener on :8444 (never exposed externally).
+    lua_shared_dict kc_introspect_cache 16m;
+    lua_shared_dict kc_revoked_sids 16m;
+    lua_shared_dict kc_introspect_locks 4m;
+
+    server {
+        listen 0.0.0.0:8444 ssl;
+        server_name kong-internal;
+
+        ssl_certificate /certs/tls/tls.crt;
+        ssl_certificate_key /certs/tls/tls.key;
+        ssl_client_certificate /ca/ca.crt;
+        ssl_verify_client on;
+        ssl_verify_depth 2;
+        ssl_protocols TLSv1.2 TLSv1.3;
+
+        location = /internal/cache/evict {
+            access_log off;
+            content_by_lua_block {
+                if ngx.req.get_method() ~= "POST" then
+                    ngx.status = 405
+                    ngx.say('{"error":"method_not_allowed"}')
+                    return
+                end
+                local dn = ngx.var.ssl_client_s_dn or ""
+                if not string.find(dn, "CN=keycloak-evict-client", 1, true) then
+                    ngx.status = 403
+                    ngx.say('{"error":"client_cn_rejected"}')
+                    return
+                end
+                local expected = os.getenv("KONG_INTERNAL_EVICT_SECRET") or ""
+                local supplied = ngx.req.get_headers()["X-Internal-Secret"] or ""
+                if expected == "" or #supplied ~= #expected then
+                    ngx.status = 403
+                    ngx.say('{"error":"invalid_secret"}')
+                    return
+                end
+                local bit = require "bit"
+                local diff = 0
+                for i = 1, #expected do
+                    diff = bit.bor(diff, bit.bxor(string.byte(expected, i), string.byte(supplied, i)))
+                end
+                if diff ~= 0 then
+                    ngx.status = 403
+                    ngx.say('{"error":"invalid_secret"}')
+                    return
+                end
+                ngx.req.read_body()
+                local cjson = require "cjson.safe"
+                local body = cjson.decode(ngx.req.get_body_data() or "")
+                if type(body) ~= "table" or type(body.sid) ~= "string" or body.sid == "" then
+                    ngx.status = 400
+                    ngx.say('{"error":"missing_sid"}')
+                    return
+                end
+                local revoked = ngx.shared.kc_revoked_sids
+                local ttl = tonumber(os.getenv("INTROSPECT_CACHE_TTL_SEC") or "30") + 30
+                local ok, err = revoked:safe_set(body.sid, ngx.now(), ttl)
+                if not ok then
+                    ngx.log(ngx.ERR, "kc_revoked_sids safe_set failed: ", err)
+                    ngx.status = 507
+                    ngx.say('{"error":"revoked_cache_full"}')
+                    return
+                end
+                ngx.header["Content-Type"] = "application/json"
+                ngx.header["Cache-Control"] = "no-store"
+                ngx.status = 200
+                ngx.say(cjson.encode({ evicted = true, sid = body.sid, free_bytes = revoked:free_space() }))
+            }
+        }
+
+        location / {
+            return 404;
+        }
+    }
+---
 apiVersion: v1
 kind: Service
 metadata:
@@ -7550,7 +7634,8 @@ ${Ee}
             - { name: KONG_LUA_PACKAGE_PATH, value: "/kong/plugins/?.lua;;" }
             - { name: KONG_LUA_SSL_TRUSTED_CERTIFICATE, value: "/ca/ca.crt" }
             - { name: KONG_LUA_SSL_VERIFY_DEPTH, value: "2" }
-            - { name: KONG_NGINX_HTTP_LUA_SHARED_DICT, value: "kc_introspect_cache 16m; kc_revoked_sids 8m; kc_introspect_locks 4m" }
+            - { name: KONG_NGINX_HTTP_INCLUDE, value: "/kong/internal-evict/internal-evict.conf" }
+            - { name: INTROSPECT_CACHE_TTL_SEC, value: "30" }
             - { name: KONG_PROXY_LISTEN, value: "0.0.0.0:8443 ssl http2" }
             - { name: KONG_SSL_CERT, value: "/certs/tls/tls.crt" }
             - { name: KONG_SSL_CERT_KEY, value: "/certs/tls/tls.key" }
@@ -7559,6 +7644,8 @@ ${Ee}
             - { name: KONG_PREFIX, value: "/tmp/kong" }
             - name: KONG_INTROSPECT_CLIENT_SECRET
               valueFrom: { secretKeyRef: { name: secure-iam-secrets, key: KONG_INTROSPECT_CLIENT_SECRET } }
+            - name: KONG_INTERNAL_EVICT_SECRET
+              valueFrom: { secretKeyRef: { name: secure-iam-secrets, key: KONG_INTERNAL_EVICT_SECRET } }
           ports:
             - { containerPort: 8443 }
             - { containerPort: 8444 }
@@ -7579,12 +7666,14 @@ ${Ee}
             - { name: ca, mountPath: /ca, readOnly: true }
             - { name: kong-config, mountPath: /kong/config, readOnly: true }
             - { name: kong-plugin, mountPath: /kong/plugins/kong/plugins/oidc-introspect-cache, readOnly: true }
+            - { name: kong-evict, mountPath: /kong/internal-evict, readOnly: true }
             - { name: tmp, mountPath: /tmp }
       volumes:
         - { name: tls, secret: { secretName: tls-kong } }
         - { name: ca, configMap: { name: secure-iam-ca } }
         - { name: kong-config, configMap: { name: kong-declarative-config } }
         - { name: kong-plugin, configMap: { name: kong-oidc-introspect-plugin } }
+        - { name: kong-evict, configMap: { name: kong-internal-evict-conf } }
         - { name: tmp, emptyDir: {} }
 ---
 apiVersion: policy/v1
@@ -7979,9 +8068,15 @@ ${f||v?`  - apiGroups: [""]
 ${S?`  - apiGroups: ["route.openshift.io"]
     resources: [routes]
     verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: ["route.openshift.io"]
+    resources: [routes/custom-host]
+    verbs: [create]
   - apiGroups: ["build.openshift.io"]
     resources: [buildconfigs, builds]
     verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: ["build.openshift.io"]
+    resources: [builds/log]
+    verbs: [get, list, watch]
   - apiGroups: ["build.openshift.io"]
     resources: [buildconfigs/instantiatebinary]
     verbs: [create]
@@ -8076,6 +8171,9 @@ rules:
 ${S?`  - apiGroups: ["build.openshift.io"]
     resources: [buildconfigs, builds]
     verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: ["build.openshift.io"]
+    resources: [builds/log]
+    verbs: [get, list, watch]
   - apiGroups: ["build.openshift.io"]
     resources: [buildconfigs/instantiatebinary]
     verbs: [create]
