@@ -6661,8 +6661,8 @@ echo "[OK] Stage 0a complete! Next run: ./deploy/helm/prepare-secrets-and-packag
 name: ${n}
 description: Secure Login Server OpenShift Lab (${n} + ${r})
 type: application
-version: 2.3.1
-appVersion: "2.3.1"
+version: 2.3.2
+appVersion: "2.3.2"
 `}),D.push({id:"s0-default-values-yaml",stage:0,path:`deploy/helm/${n}/values.yaml`,lang:"yaml",title:"values.yaml (Safe Defaults)",summary:"Default values.yaml (fixes 'helm lint' missing-file warning; keeps optional stages disabled until explicitly enabled).",content:`# Default Helm values \u2014 stages enable components incrementally via --set.
 domain: "${s}"
 portSuffix: "${a}"
@@ -6885,7 +6885,7 @@ routes:
 # - ${Ro} proxies across namespaces to ${i}.${r}.svc:8443.
 # EDIT HERE: Adjust route hosts, rate limits, or introspection cache TTL.
 # =============================================================================
-${le.kongYmlTmpl}`}),D.push({id:"s1-deploy-ldap",stage:1,path:"scripts/stages/01-deploy-ldap.sh",lang:"bash",executable:!0,title:"01-deploy-ldap.sh",summary:E?`Deploys ${w?"dual OpenLDAP (staff + tenants)":"single OpenLDAP"} FIRST as source of truth and verifies anonymous bind rejection.`:"External AD mode: verifies firewall & egress requirements to 192.168.1.x and skips in-cluster OpenLDAP.",content:E?`#!/usr/bin/env bash
+${le.kongYmlTmpl.replaceAll("https://other-app.",`https://${i}.`).replaceAll('"other-app"',JSON.stringify(i))}`}),D.push({id:"s1-deploy-ldap",stage:1,path:"scripts/stages/01-deploy-ldap.sh",lang:"bash",executable:!0,title:"01-deploy-ldap.sh",summary:E?`Deploys ${w?"dual OpenLDAP (staff + tenants)":"single OpenLDAP"} FIRST as source of truth and verifies anonymous bind rejection.`:"External AD mode: verifies firewall & egress requirements to 192.168.1.x and skips in-cluster OpenLDAP.",content:E?`#!/usr/bin/env bash
 # =============================================================================
 # STAGE 1 \u2014 Deploy ${w?"Dual OpenLDAP (Staff + Tenants)":"Single OpenLDAP"} Source of Truth
 # =============================================================================
